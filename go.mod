@@ -1,0 +1,30 @@
+module github.com/jirenius/go-res
+
+go 1.18
+
+require (
+	github.com/dgraph-io/badger v1.6.2
+	github.com/jirenius/keylock v1.0.0
+	github.com/jirenius/taskqueue v1.1.0
+	github.com/jirenius/timerqueue v1.0.0
+	github.com/nats-io/nats-server/v2 v2.1.8
+	github.com/nats-io/nats.go v1.13.0
+	github.com/rs/xid v1.2.1
+)
+
+require (
+	github.com/AndreasBriese/bbloom v0.0.0-20190825152654-46b345b51c96 // indirect
+	github.com/cespare/xxhash v1.1.0 // indirect
+	github.com/dgraph-io/ristretto v0.0.2 // indirect
+	github.com/dustin/go-humanize v1.0.0 // indirect
+	github.com/golang/protobuf v1.4.0 // indirect
+	github.com/nats-io/jwt v0.3.2 // indirect
+	github.com/nats-io/nkeys v0.3.0 // indirect
+	github.com/nats-io/nuid v1.0.1 // indirect
+	github.com/pkg/errors v0.8.1 // indirect
+	github.com/stretchr/testify v1.6.1 // indirect
+	golang.org/x/crypto v0.0.0-20210314154223-e6e6c4f2bb5b // indirect
+	golang.org/x/net v0.0.0-20210226172049-e18ecbb05110 // indirect
+	golang.org/x/sys v0.0.0-20201119102817-f84b799fce68 // indirect
+	google.golang.org/protobuf v1.22.0 // indirect
+)
