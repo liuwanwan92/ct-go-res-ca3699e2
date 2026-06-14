@@ -172,15 +172,18 @@ func (o *storeHandler) changeHandler(id string, before, after interface{}) {
 		if after == nil {
 			return
 		}
+		o.s.Logger().Tracef("Store change: create %s (id=%s)", rid, id)
 		r.CreateEvent(after)
 		return
 	}
 
 	if after == nil {
+		o.s.Logger().Tracef("Store change: delete %s (id=%s)", rid, id)
 		r.DeleteEvent()
 		return
 	}
 
+	o.s.Logger().Tracef("Store change: update %s (id=%s)", rid, id)
 	switch o.typ {
 	case res.TypeModel:
 		if err := modelDiff(r, before, after); err != nil {

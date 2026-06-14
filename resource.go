@@ -237,18 +237,21 @@ func (r *resource) ChangeEvent(changed map[string]interface{}) {
 	var rev map[string]interface{}
 	var err error
 	if r.h.ApplyChange != nil {
+		r.s.tracef("ApplyChange on %s with %d key(s)", r.rname, len(changed))
 		rev, err = r.h.ApplyChange(r, changed)
 		if err != nil {
 			panic(err)
 		}
 		if rev != nil {
 			if len(rev) == 0 {
+				r.s.tracef("ApplyChange on %s resulted in no effective change", r.rname)
 				return
 			}
 		}
 	}
 	r.s.event("event."+r.rname+".change", changeEvent{Values: changed})
 	if r.listeners != nil {
+		r.s.tracef("Notifying %d listener(s) for change on %s", len(r.listeners), r.rname)
 		ev := &Event{
 			Name:      "change",
 			Resource:  r,
@@ -272,6 +275,7 @@ func (r *resource) AddEvent(v interface{}, idx int) {
 		panic("res: add event idx less than zero")
 	}
 	if r.h.ApplyAdd != nil {
+		r.s.tracef("ApplyAdd on %s at idx %d", r.rname, idx)
 		err := r.h.ApplyAdd(r, v, idx)
 		if err != nil {
 			panic(err)
@@ -279,6 +283,7 @@ func (r *resource) AddEvent(v interface{}, idx int) {
 	}
 	r.s.event("event."+r.rname+".add", addEvent{Value: v, Idx: idx})
 	if r.listeners != nil {
+		r.s.tracef("Notifying %d listener(s) for add on %s", len(r.listeners), r.rname)
 		ev := &Event{
 			Name:     "add",
 			Resource: r,
@@ -304,6 +309,7 @@ func (r *resource) RemoveEvent(idx int) {
 	var err error
 	var v interface{}
 	if r.h.ApplyRemove != nil {
+		r.s.tracef("ApplyRemove on %s at idx %d", r.rname, idx)
 		v, err = r.h.ApplyRemove(r, idx)
 		if err != nil {
 			panic(err)
@@ -311,6 +317,7 @@ func (r *resource) RemoveEvent(idx int) {
 	}
 	r.s.event("event."+r.rname+".remove", removeEvent{Idx: idx})
 	if r.listeners != nil {
+		r.s.tracef("Notifying %d listener(s) for remove on %s", len(r.listeners), r.rname)
 		ev := &Event{
 			Name:     "remove",
 			Resource: r,
@@ -365,6 +372,7 @@ func (r *resource) QueryEvent(cb func(QueryRequest)) {
 // the created resource data.
 func (r *resource) CreateEvent(data interface{}) {
 	if r.h.ApplyCreate != nil {
+		r.s.tracef("ApplyCreate on %s", r.rname)
 		err := r.h.ApplyCreate(r, data)
 		if err != nil {
 			panic(err)
@@ -372,6 +380,7 @@ func (r *resource) CreateEvent(data interface{}) {
 	}
 	r.s.rawEvent("event."+r.rname+".create", nil)
 	if r.listeners != nil {
+		r.s.tracef("Notifying %d listener(s) for create on %s", len(r.listeners), r.rname)
 		ev := &Event{
 			Name:     "create",
 			Resource: r,
@@ -388,6 +397,7 @@ func (r *resource) DeleteEvent() {
 	var data interface{}
 	var err error
 	if r.h.ApplyDelete != nil {
+		r.s.tracef("ApplyDelete on %s", r.rname)
 		data, err = r.h.ApplyDelete(r)
 		if err != nil {
 			panic(err)
@@ -395,6 +405,7 @@ func (r *resource) DeleteEvent() {
 	}
 	r.s.rawEvent("event."+r.rname+".delete", nil)
 	if r.listeners != nil {
+		r.s.tracef("Notifying %d listener(s) for delete on %s", len(r.listeners), r.rname)
 		ev := &Event{
 			Name:     "delete",
 			Resource: r,
