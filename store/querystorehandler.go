@@ -44,6 +44,10 @@ type QueryHandler struct {
 	//
 	//  []string{"library.books.a", "library.books.b"}
 	AffectedResources func(res.Pattern, QueryChange) []string
+	// Diagnostics enables verbose trace logging for troubleshooting
+	// concurrency issues between store mutations, query event emission,
+	// and query results.
+	Diagnostics bool
 }
 
 var _ res.Option = QueryHandler{}
@@ -58,6 +62,7 @@ type queryHandler struct {
 	trans   QueryTransformer
 	ar      func(res.Pattern, QueryChange) []string
 	isQuery bool
+	diag    bool
 }
 
 // WithQueryStore returns a new QueryHandler value with QueryStore set to
@@ -94,6 +99,15 @@ func (qh QueryHandler) WithAffectedResources(f func(res.Pattern, QueryChange) []
 	return qh
 }
 
+// WithDiagnostics returns a new QueryHandler value with Diagnostics enabled.
+// When enabled, the handler emits trace-level log entries that describe
+// the concurrency context of every query change event, which helps diagnose
+// races between store mutations, event emission, and query results.
+func (qh QueryHandler) WithDiagnostics() QueryHandler {
+	qh.Diagnostics = true
+	return qh
+}
+
 // SetOption is to implement the res.Option interface.
 func (qh QueryHandler) SetOption(h *res.Handler) {
 	if qh.QueryStore == nil {
@@ -109,6 +123,7 @@ func (qh QueryHandler) SetOption(h *res.Handler) {
 		trans:   qh.Transformer,
 		ar:      qh.AffectedResources,
 		isQuery: qh.QueryRequestHandler != nil,
+		diag:    qh.Diagnostics,
 	}
 	h.Option(res.OnRegister(o.onRegister))
 	// Set conditional handler methods depending if we have
@@ -195,17 +210,36 @@ func (o *queryHandler) getQueryResource(r res.GetRequest) {
 }
 
 func (o *queryHandler) queryChangeHandler(qc QueryChange) {
+	if o.diag {
+		o.s.Logger().Tracef("query.queryChangeHandler: enter id=%s goroutine=%d",
+			qc.ID(), goroutineID())
+	}
 	if o.ar != nil {
 		qrids := o.ar(o.pattern, qc)
 		for _, qrid := range qrids {
+			if o.diag {
+				o.s.Logger().Tracef("query.queryChangeHandler: emitting query event for qrid=%s goroutine=%d",
+					qrid, goroutineID())
+			}
 			o.queryEvent(qrid, qc)
 		}
 	} else {
+		if o.diag {
+			o.s.Logger().Tracef("query.queryChangeHandler: emitting query event for pattern=%s goroutine=%d",
+				string(o.pattern), goroutineID())
+		}
 		o.queryEvent(string(o.pattern), qc)
+	}
+	if o.diag {
+		o.s.Logger().Tracef("query.queryChangeHandler: done goroutine=%d", goroutineID())
 	}
 }
 
 func (o *queryHandler) changeHandler(qc QueryChange) {
+	if o.diag {
+		o.s.Logger().Tracef("query.changeHandler: enter id=%s goroutine=%d",
+			qc.ID(), goroutineID())
+	}
 	if o.ar != nil {
 		rids := o.ar(o.pattern, qc)
 		for _, rid := range rids {
@@ -218,6 +252,9 @@ func (o *queryHandler) changeHandler(qc QueryChange) {
 		if err := o.resourceEvent(string(o.pattern), qc); err != nil {
 			o.errorf("QueryHandler encountered error generating events for resource %s: %s", o.pattern, err)
 		}
+	}
+	if o.diag {
+		o.s.Logger().Tracef("query.changeHandler: done goroutine=%d", goroutineID())
 	}
 }
 

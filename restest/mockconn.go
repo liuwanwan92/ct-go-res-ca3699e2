@@ -369,6 +369,41 @@ func (c *MockConn) AssertNoMsg(delay time.Duration) {
 	}
 }
 
+// TryGetMsg attempts to get a published message within the given wait duration.
+// Returns nil if no message is available. This is useful in concurrent test
+// scenarios where messages may arrive asynchronously and you don't want to
+// block for the full timeout.
+func (c *MockConn) TryGetMsg(wait time.Duration) *Msg {
+	select {
+	case r := <-c.rch:
+		if r == nil {
+			return nil
+		}
+		return &Msg{Msg: r, c: c}
+	case <-time.After(wait):
+		return nil
+	}
+}
+
+// DrainMsgs reads and discards all pending messages within the given wait
+// duration, returning the count of messages drained. This is useful for
+// clearing event buffers after concurrent operations.
+func (c *MockConn) DrainMsgs(wait time.Duration) int {
+	count := 0
+	deadline := time.After(wait)
+	for {
+		select {
+		case r := <-c.rch:
+			if r == nil {
+				return count
+			}
+			count++
+		case <-deadline:
+			return count
+		}
+	}
+}
+
 func newMockSubscription(c *MockConn, subject string, ch chan *nats.Msg) *mockSubscription {
 	s := &mockSubscription{c: c, subject: subject, ch: ch}
 

@@ -164,6 +164,21 @@ func WithReset(resources []string, access []string) func(*SessionConfig) {
 	}
 }
 
+// TryGetMsg attempts to get a published message without blocking for the full
+// timeout duration. It returns nil if no message is available within the given
+// wait duration. This is useful in concurrent test scenarios where messages may
+// arrive asynchronously.
+func (s *Session) TryGetMsg(wait time.Duration) *Msg {
+	return s.MockConn.TryGetMsg(wait)
+}
+
+// DrainMsgs reads and discards all pending messages within the given wait
+// duration, returning the count of messages drained. Useful for clearing
+// event buffers in concurrent test scenarios.
+func (s *Session) DrainMsgs(wait time.Duration) int {
+	return s.MockConn.DrainMsgs(wait)
+}
+
 func (s *Session) printLog() {
 	if s.logPrinted {
 		return

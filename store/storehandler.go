@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"runtime"
 
 	res "github.com/jirenius/go-res"
 )
@@ -13,6 +14,12 @@ type Handler struct {
 	Store       Store
 	Transformer Transformer
 	Default     interface{}
+	// Diagnostics enables verbose trace logging for troubleshooting
+	// concurrency issues between store mutations, event emission,
+	// and query results. When true, the change handler logs goroutine
+	// context, event types, and resource state transitions via the
+	// service's trace logger.
+	Diagnostics bool
 }
 
 var _ res.Option = Handler{}
@@ -24,6 +31,7 @@ type storeHandler struct {
 	typ   res.ResourceType
 	def   json.RawMessage
 	trans Transformer
+	diag  bool
 }
 
 var errInvalidResourceType = res.InternalError(errors.New("invalid store resource type"))
@@ -47,6 +55,16 @@ func (sh Handler) WithDefault(def interface{}) Handler {
 	return sh
 }
 
+// WithDiagnostics returns a new Handler value with Diagnostics enabled.
+// When enabled, the handler emits trace-level log entries that describe
+// the concurrency context (goroutine ID, resource ID, event type) of every
+// store change, which helps diagnose races between event emission, apply
+// handlers, and query results.
+func (sh Handler) WithDiagnostics() Handler {
+	sh.Diagnostics = true
+	return sh
+}
+
 // SetOption is to implement the res.Option interface
 func (sh Handler) SetOption(h *res.Handler) {
 	if sh.Store == nil {
@@ -55,6 +73,7 @@ func (sh Handler) SetOption(h *res.Handler) {
 	o := storeHandler{
 		st:    sh.Store,
 		trans: sh.Transformer,
+		diag:  sh.Diagnostics,
 	}
 	if sh.Default != nil {
 		raw, err := json.Marshal(sh.Default)
@@ -132,6 +151,11 @@ func (o *storeHandler) getResource(r res.GetRequest) {
 }
 
 func (o *storeHandler) changeHandler(id string, before, after interface{}) {
+	if o.diag {
+		o.s.Logger().Tracef("store.changeHandler: enter id=%s goroutine=%d before=%T after=%T",
+			id, goroutineID(), before, after)
+	}
+
 	var err error
 	rid := id
 	if o.trans != nil {
@@ -167,28 +191,65 @@ func (o *storeHandler) changeHandler(id string, before, after interface{}) {
 		return
 	}
 
+	if o.diag {
+		o.s.Logger().Tracef("store.changeHandler: resolved id=%s rid=%s goroutine=%d",
+			id, rid, goroutineID())
+	}
+
 	if before == nil {
 		// Assert that both values are not null. Shouldn't happen.
 		if after == nil {
 			return
 		}
+		if o.diag {
+			o.s.Logger().Tracef("store.changeHandler: emitting create event rid=%s goroutine=%d",
+				rid, goroutineID())
+		}
 		r.CreateEvent(after)
+		if o.diag {
+			o.s.Logger().Tracef("store.changeHandler: create event done rid=%s goroutine=%d",
+				rid, goroutineID())
+		}
 		return
 	}
 
 	if after == nil {
+		if o.diag {
+			o.s.Logger().Tracef("store.changeHandler: emitting delete event rid=%s goroutine=%d",
+				rid, goroutineID())
+		}
 		r.DeleteEvent()
+		if o.diag {
+			o.s.Logger().Tracef("store.changeHandler: delete event done rid=%s goroutine=%d",
+				rid, goroutineID())
+		}
 		return
 	}
 
 	switch o.typ {
 	case res.TypeModel:
+		if o.diag {
+			o.s.Logger().Tracef("store.changeHandler: emitting model diff events rid=%s goroutine=%d",
+				rid, goroutineID())
+		}
 		if err := modelDiff(r, before, after); err != nil {
 			o.s.Logger().Errorf("diff failed for model %s: %s", rid, err)
 		}
+		if o.diag {
+			o.s.Logger().Tracef("store.changeHandler: model diff events done rid=%s goroutine=%d",
+				rid, goroutineID())
+		}
 	case res.TypeCollection:
+		if o.diag {
+			o.s.Logger().Tracef("store.changeHandler: emitting collection diff events rid=%s goroutine=%d",
+				rid, goroutineID())
+		}
 		if err := o.collectionDiff(r, before, after); err != nil {
 			o.s.Logger().Errorf("diff failed for collection %s: %s", rid, err)
+		}
+		if o.diag {
+			o.s.Logger().Tracef("store.changeHandler: collection diff events done rid=%s goroutine=%d",
+				rid, goroutineID())
 		}
 	default:
 		o.s.Logger().Errorf("invalid resource type")
@@ -361,4 +422,23 @@ Loop:
 	}
 
 	return nil
+}
+
+// goroutineID extracts the current goroutine ID for diagnostic logging.
+// This is used only when Diagnostics is enabled and should not be relied
+// upon for program logic.
+func goroutineID() int64 {
+	var buf [32]byte
+	n := runtime.Stack(buf[:], false)
+	// Stack output format: "goroutine N [..."
+	// Skip "goroutine " prefix (10 bytes) and parse the number.
+	var id int64
+	for i := 10; i < n; i++ {
+		c := buf[i]
+		if c < '0' || c > '9' {
+			break
+		}
+		id = id*10 + int64(c-'0')
+	}
+	return id
 }
